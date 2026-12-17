@@ -198,6 +198,12 @@ details.les summary::-webkit-details-marker{display:none}
 .ta{display:none;width:100%;min-height:140px;margin-top:10px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
 </style>
 <section class="view stack" id="v-painel">
+  <div class="card" id="bkRem" role="status" style="display:none;border-left:4px solid var(--warn)">
+    <strong>Hora do backup semanal</strong>
+    <p class="small muted" style="margin:6px 0 10px">Seu progresso fica só neste aparelho. Gere o código e guarde nas suas notas.</p>
+    <button class="btn" id="bkGo" type="button">Fazer backup agora</button>
+    <button class="btn ghost" id="bkLater" type="button">Lembrar amanhã</button>
+  </div>
   <div class="card" id="mapCard">
     <div class="hud" id="hud"></div>
     <div id="map3d"><div class="m3ctl"><button type="button" data-m3="prev">Ilha anterior</button><button type="button" data-m3="next">Próxima ilha</button><button type="button" data-m3="in" aria-label="Aproximar">Zoom +</button><button type="button" data-m3="out" aria-label="Afastar">Zoom −</button><button type="button" data-m3="tilt">Inclinar</button></div></div>
@@ -566,7 +572,7 @@ dl.gloss dt{font-weight:600} dl.gloss dd{margin:0;color:var(--muted)}
 
   <div class="card">
     <h2 class="sec">Backup do progresso</h2>
-    <p class="small muted" style="margin:6px 0 10px">O progresso é guardado na sua conta do Claude e também neste navegador. O código de backup é uma cópia extra em texto: guarde-o nas suas notas e restaure se precisar.</p>
+    <p class="small muted" style="margin:6px 0 10px">O progresso é guardado só neste aparelho, neste navegador. O código de backup é a sua cópia de segurança e também o jeito de levar o progresso para outro aparelho: gere uma vez por semana e guarde nas suas notas. Depois da primeira visita, o app abre sem internet (vídeos, artigos e tradução continuam precisando de conexão).</p>
     <button class="btn" id="bkOut" type="button">Gerar código de backup</button>
     <button class="btn ghost" id="bkIn" type="button">Restaurar de um código</button>
     <button class="btn ghost" id="bkUndo" type="button" style="display:none">Desfazer restauração</button>
@@ -1725,10 +1731,20 @@ function vzClick(id){var txt=$("vz").value.trim(),msg=$("vzMsg");
   else if(id==="vzTutor"){var tqe=$("tq");tqe.value=(tqe.value?tqe.value.replace(/\s+$/,"")+"\n":"")+txt;tqe.dispatchEvent(new Event("input",{bubbles:true}));vzSet("");vzClose();location.hash="#tutor";}
   else if(id==="vzCopy"){try{navigator.clipboard.writeText(txt).then(function(){msg.textContent="Copiado.";},function(){msg.textContent="Selecione o texto e copie.";$("vz").select();});}catch(e){msg.textContent="Selecione o texto e copie.";$("vz").select();}}}
 
+/* ---------- lembrete semanal de backup e modo offline ---------- */
+function dayNow(){return Math.floor(Date.now()/864e5);}
+function bkMark(off){try{localStorage.setItem(KEY+"-bk",String(dayNow()+off));}catch(e){}bkCheck();}
+function bkCheck(){var el=$("bkRem");if(!el)return;var show=false;
+  try{var v=parseInt(localStorage.getItem(KEY+"-bk"),10);
+    if(!isFinite(v)){if(S.t>0)localStorage.setItem(KEY+"-bk",String(dayNow()));}
+    else show=S.t>0&&dayNow()-v>=7;}catch(e){}
+  el.style.display=show?"":"none";}
+function swSetup(){try{if(TOP&&"serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"))navigator.serviceWorker.register("sw.js").catch(function(){});}catch(e){}}
+
 /* ---------- atalho de aplicativo (fora do Claude) ---------- */
 function appSetup(){try{if(!TOP)return;
   var csp=document.createElement("meta");csp.httpEquiv="Content-Security-Policy";
-  csp.content="default-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+  csp.content="default-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
   document.head.appendChild(csp);return;if(!/^https?:$/.test(location.protocol))return;
   var base=location.href.split("#")[0].split("?")[0],icon=document.querySelector('link[rel="apple-touch-icon"]').href;
   var m={name:"Plano de estudos em IA aplicada",short_name:"Estudos IA",start_url:base,scope:base.replace(/[^\/]*$/,""),display:"standalone",background_color:"#f2f5f4",theme_color:"#0d6b5d",icons:[{src:icon,sizes:"512x512",type:"image/png",purpose:"any"}]};
@@ -1977,7 +1993,9 @@ document.addEventListener("click",function(e){var g=e.target.closest?e.target.cl
     var fi=FL.i,ok=+ds.flash===WEEKS[fi].q[2];FL.fb=ok;
     commit(function(){var r=S.rev[fi]||{k:0,d:0},k=ok?Math.min(4,r.k+1):0;S.rev[fi]={k:k,d:dayN()+(ok?[2,4,8,16][k-1]:1)};if(ok)S.revOk++;});}
   else if(b.id==="copyBtn"){copyTo(resumo(),$("resumoBox"),$("copyMsg"));}
-  else if(b.id==="bkOut"){copyTo(JSON.stringify(S),$("bkBox"),$("bkMsg"));}
+  else if(b.id==="bkOut"){copyTo(JSON.stringify(S),$("bkBox"),$("bkMsg"));bkMark(0);}
+  else if(b.id==="bkGo"){location.hash="guia";setTimeout(function(){var x=$("bkOut");if(x){x.scrollIntoView({block:"center"});x.focus();}},60);}
+  else if(b.id==="bkLater"){bkMark(-6);}
   else if(b.id==="bkUndo"){try{var pv=localStorage.getItem(KEY+"-prev");if(pv){S=norm(JSON.parse(pv));save();renderAll();$("bkMsg").textContent="Restauração desfeita.";b.style.display="none";}}catch(e3){}}
   else if(b.id==="bkIn"){var box=$("bkBox"),msg=$("bkMsg");box.style.display="block";
     if(!box.value.trim()){msg.textContent="Cole o código na caixa abaixo e toque de novo.";box.focus();return;}
@@ -1988,7 +2006,7 @@ document.addEventListener("click",function(e){var a=e.target.closest?e.target.cl
   if(a&&/^https?:/i.test(a.getAttribute("href"))){a.rel="noopener noreferrer";if(TOP)a.target="_blank";}},true);
 document.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target&&e.target.getAttribute&&e.target.getAttribute("data-go")!==null)goPhase(+e.target.getAttribute("data-go"));});
 window.addEventListener("hashchange",route);
-voiceInit();renderAll();updSearch();updTr();updYt();route();connect();appSetup();load3d();
+voiceInit();renderAll();updSearch();updTr();updYt();route();connect();appSetup();bkCheck();swSetup();load3d();
 })();
 </script>
 </body>
